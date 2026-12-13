@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulk PNG Watermark Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Dancing+Script:wght@400;700&family=Noto+Sans+Devanagari:wght@400;700&family=Pacifico&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;700&display=swap">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--soft:#eef1f8;--text:#111827;--mut:#5b6577;--line:#d5dbe8;--acc:#4f46e5;--c:#cbd5e1;color-scheme:light}
+:root[data-theme=dark]{--bg:#090d16;--card:#111827;--soft:#192234;--text:#f1f5f9;--mut:#94a3b8;--line:#2a364d;--acc:#6366f1;--c:#1e293b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+header,main{max-width:1200px;margin:auto;padding:14px}
+header,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:19px;margin:0;margin-right:auto}h2{font-size:14px;margin:0 0 10px}
+main{display:grid;gap:14px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
+@media(max-width:850px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+button,select,input[type=text]{font:inherit;color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:16px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--acc);background:var(--soft)}
+.check{background:repeating-conic-gradient(var(--c) 0 25%,transparent 0 50%) 0 0/16px 16px}
+label{display:block;margin-top:10px}
+input[type=range],select,input[type=text]{width:100%}input{accent-color:var(--acc)}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+#view{min-height:300px;display:flex;align-items:center;justify-content:center;border-radius:10px;padding:8px;text-align:center}
+canvas{max-width:100%;max-height:500px}
+#queue{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:400px;overflow:auto}
+.item{border:2px solid var(--line);border-radius:10px;padding:6px;min-width:0}.item.sel{border-color:var(--acc)}
+.item img{width:100%;height:90px;object-fit:contain;cursor:pointer}
+.item div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+#wmThumb{max-width:100%;height:80px;object-fit:contain}
+#toast{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:8px;z-index:9;max-width:92%}
+progress{width:100%}#wheel{display:block;margin:10px auto;width:200px;height:200px;touch-action:none;cursor:crosshair}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bulk PNG Watermark Studio</h1>
+  <button id="theme">Light / Dark</button>
+  <button id="zip" class="on" disabled>Download All (ZIP)</button>
+  <button id="clear">Clear All</button>
+</header>
+<main>
+<div>
+  <section>
+    <h2>1. PNG Watermark Logo</h2>
+    <div class="drop" id="wmDrop">
+      <div id="wmEmpty">PNG watermark yahan drop karein ya click karke select karein</div>
+      <div id="wmBox" hidden>
+        <div class="check"><img id="wmThumb" alt="Watermark preview"></div>
+        <p id="wmName"></p>
+        <button type="button">Replace PNG</button> <button type="button" id="wmRemove">Remove</button>
+      </div>
+    </div>
+    <input type="file" id="wmInput" accept="image/*" hidden>
+  </section>
+  <section>
+    <h2>Text Watermark & Fonts</h2>
+    <label><input type="checkbox" id="useText"> PNG ki jagah text use karein</label>
+    <label>Aapka text<input type="text" id="text" maxlength="80" placeholder="© Aapka Naam"></label>
+    <label>Font<select id="font"></select></label>
+    <label><input type="checkbox" id="bold"> Bold</label>
+    <label>Apni font file jodein (.ttf, .otf, .woff, .woff2)<input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2"></label>
+  </section>
+  <section>
+    <h2>Colour Wheel</h2>
+    <label>Kiska rang badalna hai<select id="target"><option value="textColor">Text colour</option><option value="color1">Gradient start</option><option value="color2">Gradient end</option></select></label>
+    <canvas id="wheel" width="200" height="200" aria-label="Colour wheel"></canvas>
+    <label>Brightness<input type="range" id="bright" min="0" max="100" value="100"></label>
+    <label class="row">Exact colour <input type="color" id="textColor"> <b id="hex"></b></label>
+  </section>
+  <section>
+    <h2>2. Target Images (<span id="count">0</span>)</h2>
+    <div class="drop" id="tDrop">Multiple photos drop karein ya click karke select karein</div>
+    <input type="file" id="tInput" accept="image/*" multiple hidden>
+  </section>
+  <section>
+    <div class="row"><h2 style="margin:0 auto 0 0">3. Position & Style</h2><button id="reset">Reset Defaults</button></div>
+    <div class="g3" id="grid"></div>
+    <label><input type="checkbox" id="tiled"> Tiled / Repeat Pattern</label>
+    <label>Size (image width ka %): <b id="scaleOut"></b><input type="range" id="scale" min="5" max="100"></label>
+    <label>Opacity: <b id="opacityOut"></b><input type="range" id="opacity" min="0" max="100"></label>
+    <label>Margin / Tile gap: <b id="marginOut"></b><input type="range" id="margin" min="0" max="30"></label>
+    <label>Rotation: <b id="rotationOut"></b><input type="range" id="rotation" min="-180" max="180"></label>
+    <div class="row" style="margin-top:10px"><button id="flipH">⇄ Flip Horizontal</button><button id="flipV">⇅ Flip Vertical</button></div>
+    <label><input type="checkbox" id="gradient"> Color / Gradient Tint</label>
+    <div id="gradBox">
+      <div class="row" id="presets"></div>
+      <label class="row">Start <input type="color" id="color1"> End <input type="color" id="color2"></label>
+      <label>Gradient angle: <b id="angleOut"></b><input type="range" id="angle" min="0" max="360"></label>
+    </div>
+  </section>
+  <section>
+    <h2>4. Export & Naming</h2>
+    <label>Output format<select id="format"><option value="original">Original Format</option><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option></select></label>
+    <label>JPEG / WebP quality: <b id="qualityOut"></b><input type="range" id="quality" min="10" max="100"></label>
+    <label>Filename prefix<input type="text" id="prefix"></label>
+    <label>Filename suffix<input type="text" id="suffix"></label>
+  </section>
+</div>
+<div>
+  <section>
+    <div class="row"><h2 style="margin:0 auto 0 0">Live Preview</h2><button id="one" disabled>Download Selected</button></div>
+    <p id="meta"></p>
+    <div id="view" class="check"><canvas id="canvas" hidden></canvas><span id="hint">Photos add karein, preview yahan dikhega.</span></div>
+    <div id="progBox" hidden><p id="progText"></p><progress id="prog" max="100" value="0"></progress></div>
+  </section>
+  <section><h2>Image Queue</h2><div id="queue"></div></section>
+</div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const DEF = {position:'bottom-right',tiled:false,scale:25,opacity:85,margin:3,rotation:0,flipH:false,flipV:false,gradient:false,color1:'#ec4899',color2:'#6366f1',angle:45,format:'original',quality:92,prefix:'',suffix:'_watermarked',useText:false,text:'',font:'Poppins',bold:true,textColor:'#ffffff'};
+const s = {...DEF};
+let items = [], selected = null, wm = null, wmUrl = '', preview = null, busy = false, token = 0, frame = 0, timer, textMark = null;
+const mk = () => s.useText ? textMark : wm;
+
+function toast(msg){ $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('toast').hidden = true, 3500); }
+
+function load(url){
+  return new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('decode')); i.src = url; });
+}
+
+/* Watermark draw: sab values % mein hain, isliye preview aur export same dikhte hain */
+function render(canvas, img, o, mark, maxSide){
+  const k = maxSide ? Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight)) : 1;
+  const W = canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+  const H = canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const ctx = canvas.getContext('2d');
+  if (o.mime === 'image/jpeg'){ ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); }
+  ctx.drawImage(img, 0, 0, W, H);
+  if (!mark) return;
+  const w = W * o.scale / 100;
+  const h = w * ((mark.naturalHeight || mark.height) / (mark.naturalWidth || mark.width));
+  let src = mark;
+  if (o.gradient){
+    src = document.createElement('canvas');
+    const gw = src.width = Math.max(1, Math.round(w)), gh = src.height = Math.max(1, Math.round(h));
+    const c = src.getContext('2d');
+    c.drawImage(mark, 0, 0, gw, gh);
+    c.globalCompositeOperation = 'source-in';
+    const a = (o.angle - 90) * Math.PI / 180, r = Math.hypot(gw, gh) / 2, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+    const g = c.createLinearGradient(gw/2 - dx, gh/2 - dy, gw/2 + dx, gh/2 + dy);
+    g.addColorStop(0, o.color1); g.addColorStop(1, o.color2);
+    c.fillStyle = g; c.fillRect(0, 0, gw, gh);
+  }
+  const m = Math.min(W, H) * o.margin / 100;
+  const put = (x, y) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(o.rotation * Math.PI / 180);
+    ctx.scale(o.flipH ? -1 : 1, o.flipV ? -1 : 1);
+    ctx.drawImage(src, -w/2, -h/2, w, h); ctx.restore();
+  };
+  ctx.globalAlpha = o.opacity / 100;
+  if (o.tiled){
+    const sx = Math.max(w + m, W / 50), sy = Math.max(h + m, H / 50);
+    for (let row = 0, y = 0; y < H + h; y += sy, row++)
+      for (let x = (row % 2) * sx/2 - sx; x < W + w; x += sx) put(x + w/2, y);
+  } else {
+    const p = o.position;
+    const x = p.endsWith('left') ? m + w/2 : p.endsWith('right') ? W - m - w/2 : W/2;
+    const y = p.startsWith('top') ? m + h/2 : p.startsWith('bottom') ? H - m - h/2 : H/2;
+    put(x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw(){
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => {
+    const show = preview && selected;
+    $('canvas').hidden = !show; $('hint').hidden = !!show;
+    if (show) render($('canvas'), preview, {...s, mime: mimeFor(selected.file, s)}, mk(), 1400);
+    $('meta').textContent = show ? `${selected.file.name} (${preview.naturalWidth} × ${preview.naturalHeight})` : '';
+  });
+}
+
+async function select(item){
+  selected = item; preview = null;
+  const mine = ++token;
+  queueUI(); draw();
+  if (!item) return;
+  try { const img = await load(item.url); if (mine === token){ preview = img; draw(); } }
+  catch { toast('Ye image open nahi hui: ' + item.file.name); }
+}
+
+function queueUI(){
+  $('count').textContent = items.length;
+  $('one').disabled = !selected || !mk() || busy;
+  $('zip').disabled = !items.length || !mk() || busy;
+  $('clear').disabled = busy;
+  $('queue').replaceChildren(...items.map(item => {
+    const d = document.createElement('div'); d.className = 'item' + (item === selected ? ' sel' : '');
+    const img = new Image(); img.src = item.url; img.alt = item.file.name; img.loading = 'lazy'; img.tabIndex = 0;
+    img.onclick = () => select(item);
+    img.onkeydown = e => { if (e.key === 'Enter') select(item); };
+    const n = document.createElement('div'); n.textContent = item.file.name;
+    const get = document.createElement('button'); get.textContent = 'Download'; get.disabled = !mk() || busy; get.onclick = () => single(item);
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Remove';
+    del.onclick = () => {
+      items = items.filter(i => i !== item); URL.revokeObjectURL(item.url);
+      if (item === selected) select(items[0] || null); else queueUI();
+    };
+    d.append(img, n, get, ' ', del); return d;
+  }));
+  if (!items.length) $('queue').textContent = 'Abhi koi image nahi hai.';
+}
+
+function addTargets(files){
+  const good = [...files].filter(f => f.type.startsWith('image/'));
+  if (!good.length) return toast('Sirf image files select karein.');
+  const added = good.map(file => ({file, url: URL.createObjectURL(file)}));
+  items.push(...added);
+  if (selected) queueUI(); else select(added[0]);
+}
+
+async function setWatermark(files){
+  const f = files[0];
+  if (!f) return;
+  if (!f.type.startsWith('image/')) return toast('PNG image select karein.');
+  const url = URL.createObjectURL(f);
+  try {
+    const img = await load(url);
+    if (wmUrl) URL.revokeObjectURL(wmUrl);
+    wm = img; wmUrl = url;
+    $('wmThumb').src = url; $('wmName').textContent = f.name;
+    $('wmBox').hidden = false; $('wmEmpty').hidden = true;
+    if (f.type !== 'image/png') toast('Ye PNG nahi hai, background transparent nahi ho sakta.');
+    queueUI(); draw();
+  } catch { URL.revokeObjectURL(url); toast('Watermark file open nahi hui.'); }
+}
+
+function removeWatermark(){
+  if (wmUrl) URL.revokeObjectURL(wmUrl);
+  wm = null; wmUrl = ''; $('wmThumb').removeAttribute('src');
+  $('wmBox').hidden = true; $('wmEmpty').hidden = false;
+  queueUI(); draw();
+}
+
+function mimeFor(file, o){
+  if (o.format !== 'original') return o.format;
+  return ['image/jpeg','image/webp'].includes(file.type) ? file.type : 'image/png';
+}
+
+async function makeBlob(item, o, mark){
+  const mime = mimeFor(item.file, o), c = document.createElement('canvas');
+  render(c, await load(item.url), {...o, mime}, mark);
+  const blob = await new Promise(ok => c.toBlob(ok, mime, o.quality / 100));
+  c.width = c.height = 0;
+  if (!blob) throw new Error('Image bahut badi hai');
+  const ext = {'image/jpeg':'jpg','image/webp':'webp'}[blob.type] || 'png';
+  const name = (o.prefix + item.file.name.replace(/\.[^.]+$/, '') + o.suffix).replace(/[\\/:*?"<>|]/g, '_');
+  return {blob, name, ext};
+}
+
+function save(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+async function single(item){
+  if (!item || !mk()) return toast('Pehle watermark ya text add karein.');
+  try { const r = await makeBlob(item, {...s}, mk()); save(r.blob, `${r.name}.${r.ext}`); }
+  catch { toast('Export fail hua: ' + item.file.name); }
+}
+
+async function zipAll(){
+  if (busy || !mk() || !items.length) return;
+  if (!window.JSZip) return toast('ZIP library load nahi hui. Internet check karke page reload karein.');
+  busy = true; queueUI(); $('progBox').hidden = false;
+  const zip = new JSZip(), used = new Set(), list = [...items], o = {...s}, mark = mk();
+  const step = (p, t) => { $('prog').value = p; $('progText').textContent = t; };
+  let failed = 0;
+  try {
+    for (let i = 0; i < list.length; i++){
+      step(i / list.length * 80, `Processing ${i+1} / ${list.length}`);
+      try {
+        const r = await makeBlob(list[i], o, mark);
+        let path = `${r.name}.${r.ext}`;
+        for (let n = 2; used.has(path.toLowerCase()); n++) path = `${r.name}_${n}.${r.ext}`;
+        used.add(path.toLowerCase()); zip.file(path, r.blob);
+      } catch { failed++; }
+    }
+    if (!used.size) throw new Error('empty');
+    const out = await zip.generateAsync({type:'blob'}, m => step(80 + m.percent * .2, 'ZIP ban rahi hai...'));
+    save(out, 'watermarked_images.zip');
+    toast(failed ? `ZIP ready, ${failed} image fail hui.` : 'ZIP download shuru ho gaya.');
+  } catch { toast('ZIP nahi ban payi. Kam images ke saath try karein.'); }
+  busy = false; $('progBox').hidden = true; queueUI();
+}
+
+/* UI sync */
+const ranges = ['scale','opacity','margin','rotation','angle','quality'];
+function sync(){
+  ranges.forEach(k => { $(k).value = s[k]; $(k+'Out').textContent = s[k] + (k === 'rotation' || k === 'angle' ? '°' : '%'); });
+  ['color1','color2','format','prefix','suffix','text','font','textColor'].forEach(k => { if ($(k).value !== s[k]) $(k).value = s[k]; });
+  $('tiled').checked = s.tiled; $('gradient').checked = s.gradient; $('gradBox').hidden = !s.gradient;
+  $('flipH').classList.toggle('on', s.flipH); $('flipV').classList.toggle('on', s.flipV);
+  [...$('grid').children].forEach(b => { b.classList.toggle('on', b.dataset.pos === s.position); b.disabled = s.tiled; });
+  $('useText').checked = s.useText; $('bold').checked = s.bold;
+  $('hex').textContent = s[$('target').value].toUpperCase();
+  refreshText();
+}
+
+function buildText(){
+  const had = !!mk(), t = s.text.trim();
+  textMark = null;
+  if (t){
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    const font = `${s.bold ? 700 : 400} 200px "${s.font}", sans-serif`;
+    x.font = font;
+    const m = x.measureText(t), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent;
+    const left = m.actualBoundingBoxLeft, right = m.actualBoundingBoxRight;
+    c.width = Math.ceil(Math.max(m.width, left + right)) + 40;
+    c.height = Math.ceil(up + down) + 40;
+    x.font = font; x.fillStyle = s.textColor;
+    x.fillText(t, 20 + Math.max(0, left), 20 + up);
+    textMark = c;
+  }
+  if (had !== !!mk()) queueUI();
+  draw();
+}
+
+function refreshText(){
+  buildText();
+  if (s.useText) document.fonts.load(`${s.bold ? 700 : 400} 200px "${s.font}"`, s.text || 'A').then(buildText, () => {});
+}
+
+function addFont(name){ $('font').add(new Option(name, name)); }
+['Poppins','Playfair Display','Bebas Neue','Pacifico','Dancing Script','Noto Sans Devanagari','Arial','Georgia','Courier New','Impact'].forEach(addFont);
+
+$('fontFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const name = f.name.replace(/\.[^.]+$/, '').replace(/["\\]/g, '');
+  try {
+    const face = new FontFace(name, await f.arrayBuffer());
+    await face.load(); document.fonts.add(face);
+    if (![...$('font').options].some(o => o.value === name)) addFont(name);
+    s.font = name; s.useText = true; sync(); toast('Font add ho gaya: ' + name);
+  } catch { toast('Ye font file load nahi hui.'); }
+  e.target.value = '';
+};
+
+function hsv(h, sat, v){
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - sat * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
+}
+let hue = 0, sat = 0;
+function paintWheel(){
+  const x = $('wheel').getContext('2d'), d = x.createImageData(200, 200), v = $('bright').value / 100;
+  for (let j = 0; j < 200; j++) for (let i = 0; i < 200; i++){
+    const dx = i - 100, dy = j - 100, r = Math.hypot(dx, dy);
+    if (r > 100) continue;
+    d.data.set([...hsv((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, r / 100, v), Math.min(1, 100 - r) * 255], (j * 200 + i) * 4);
+  }
+  x.putImageData(d, 0, 0);
+  const a = hue * Math.PI / 180, px = 100 + Math.cos(a) * sat * 96, py = 100 + Math.sin(a) * sat * 96;
+  [['#000', 7], ['#fff', 5]].forEach(([c, r]) => { x.beginPath(); x.arc(px, py, r, 0, 7); x.strokeStyle = c; x.lineWidth = 2; x.stroke(); });
+}
+function applyColor(){
+  const key = $('target').value;
+  s[key] = '#' + hsv(hue, sat, $('bright').value / 100).map(n => n.toString(16).padStart(2, '0')).join('');
+  s.gradient = key !== 'textColor';
+  paintWheel(); sync();
+}
+function pick(e){
+  const b = $('wheel').getBoundingClientRect();
+  const dx = (e.clientX - b.left) / b.width * 2 - 1, dy = (e.clientY - b.top) / b.height * 2 - 1;
+  hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360; sat = Math.min(1, Math.hypot(dx, dy));
+  applyColor();
+}
+$('wheel').onpointerdown = e => { $('wheel').setPointerCapture(e.pointerId); pick(e); };
+$('wheel').onpointermove = e => { if (e.buttons) pick(e); };
+$('bright').oninput = applyColor;
+$('target').onchange = sync;
+paintWheel();
+
+const marks = ['↖','↑','↗','←','•','→','↙','↓','↘'];
+['top-left','top-center','top-right','middle-left','center','middle-right','bottom-left','bottom-center','bottom-right'].forEach((pos, i) => {
+  const b = document.createElement('button'); b.textContent = marks[i]; b.title = b.ariaLabel = pos; b.dataset.pos = pos;
+  b.onclick = () => { s.position = pos; sync(); }; $('grid').append(b);
+});
+[['White','#ffffff','#e2e8f0'],['Black','#0f172a','#334155'],['Gold','#f59e0b','#fde047'],['Sunset','#ec4899','#8b5cf6'],['Ocean','#06b6d4','#3b82f6'],['Mint','#10b981','#a3e635']].forEach(([n, a, b]) => {
+  const el = document.createElement('button'); el.title = el.ariaLabel = n; el.style.cssText = `width:36px;height:28px;background:linear-gradient(135deg,${a},${b})`;
+  el.onclick = () => { s.color1 = a; s.color2 = b; sync(); }; $('presets').append(el);
+});
+[...ranges,'color1','color2','format','prefix','suffix','text','font','textColor'].forEach(k => $(k).addEventListener('input', e => { s[k] = ranges.includes(k) ? +e.target.value : e.target.value; if (k === 'text') s.useText = true; if (k === 'textColor') s.gradient = false; sync(); }));
+['tiled','gradient','useText','bold'].forEach(k => $(k).onchange = e => { s[k] = e.target.checked; sync(); });
+['flipH','flipV'].forEach(k => $(k).onclick = () => { s[k] = !s[k]; sync(); });
+
+function wire(drop, input, handler){
+  drop.onclick = e => { if (e.target.id !== 'wmRemove') input.click(); };
+  if (!drop.querySelector('button')){ drop.tabIndex = 0; drop.setAttribute('role','button'); }
+  drop.onkeydown = e => { if (e.target === drop && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); input.click(); } };
+  if (drop.id === 'wmDrop') drop.tabIndex = 0;
+  input.onchange = () => { handler(input.files); input.value = ''; };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); handler(e.dataTransfer.files); };
+}
+wire($('wmDrop'), $('wmInput'), setWatermark);
+wire($('tDrop'), $('tInput'), addTargets);
+['dragover','drop'].forEach(t => window.addEventListener(t, e => e.preventDefault()));
+
+$('wmRemove').onclick = removeWatermark;
+$('one').onclick = () => single(selected);
+$('zip').onclick = zipAll;
+$('reset').onclick = () => { Object.assign(s, DEF, {useText: s.useText, text: s.text}); sync(); toast('Settings reset ho gayi.'); };
+$('clear').onclick = () => {
+  items.forEach(i => URL.revokeObjectURL(i.url)); items = [];
+  s.text = ''; s.useText = false; removeWatermark(); select(null); sync();
+};
+const setTheme = t => document.documentElement.dataset.theme = t;
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+$('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+sync(); queueUI();
+})();
+</script>
+</body>
+</html>
