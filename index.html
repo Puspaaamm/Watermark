@@ -107,7 +107,21 @@ progress{width:100%}#wheel{display:block;margin:10px auto;width:200px;height:200
   <section>
     <div class="row"><h2 style="margin:0 auto 0 0">Live Preview</h2><button id="one" disabled>Download Selected</button></div>
     <p id="meta"></p>
+    <p style="color:var(--mut);font-size:12px;margin:0 0 8px">✋ Hath se adjust: PNG ko drag karein • Scroll = size • Shift+Scroll = rotate • Arrow keys = halka khiskayein • Double-click = reset</p>
+    <div class="row" style="margin:0 0 8px">
+      <label style="margin:0"><input type="checkbox" id="single"> Sirf is image par lagao (alag position)</label>
+      <button id="clearOv">Alag positions hatao</button>
+    </div>
     <div id="view" class="check"><canvas id="canvas" hidden></canvas><span id="hint">Photos add karein, preview yahan dikhega.</span></div>
+    <div id="pvCtl" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 12px">
+      <label style="margin:0">Size: <b id="pvScaleOut"></b><input type="range" id="pvScale" min="5" max="100"></label>
+      <label style="margin:0">Opacity: <b id="pvOpacityOut"></b><input type="range" id="pvOpacity" min="0" max="100"></label>
+      <label style="margin:0">Rotate: <b id="pvRotationOut"></b><input type="range" id="pvRotation" min="-180" max="180"></label>
+      <div class="row" style="grid-column:1/-1">
+        <button id="pvFlipH">⇄ Flip H</button><button id="pvFlipV">⇅ Flip V</button>
+        <button id="pvCenter">• Center</button><button id="pvReset">Position reset</button>
+      </div>
+    </div>
     <div id="progBox" hidden><p id="progText"></p><progress id="prog" max="100" value="0"></progress></div>
   </section>
   <section><h2>Image Queue</h2><div id="queue"></div></section>
@@ -118,10 +132,12 @@ progress{width:100%}#wheel{display:block;margin:10px auto;width:200px;height:200
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const DEF = {position:'bottom-right',tiled:false,scale:25,opacity:85,margin:3,rotation:0,flipH:false,flipV:false,gradient:false,color1:'#ec4899',color2:'#6366f1',angle:45,format:'original',quality:92,prefix:'',suffix:'_watermarked',useText:false,text:'',font:'Poppins',bold:true,textColor:'#ffffff'};
+const DEF = {position:'bottom-right',tiled:false,scale:25,opacity:85,margin:3,mx:50,my:50,rotation:0,flipH:false,flipV:false,gradient:false,color1:'#ec4899',color2:'#6366f1',angle:45,format:'original',quality:92,prefix:'',suffix:'_watermarked',useText:false,text:'',font:'Poppins',bold:true,textColor:'#ffffff'};
 const s = {...DEF};
 let items = [], selected = null, wm = null, wmUrl = '', preview = null, busy = false, token = 0, frame = 0, timer, textMark = null;
 const mk = () => s.useText ? textMark : wm;
+/* Image ki apni (hath se rakhi) position ho to wo use hoti hai, warna sabki same */
+const eff = (o, item) => item && item.ov ? {...o, position:'custom', mx:item.ov.mx, my:item.ov.my} : o;
 
 function toast(msg){ $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('toast').hidden = true, 3500); }
 
@@ -164,9 +180,9 @@ function render(canvas, img, o, mark, maxSide){
     for (let row = 0, y = 0; y < H + h; y += sy, row++)
       for (let x = (row % 2) * sx/2 - sx; x < W + w; x += sx) put(x + w/2, y);
   } else {
-    const p = o.position;
-    const x = p.endsWith('left') ? m + w/2 : p.endsWith('right') ? W - m - w/2 : W/2;
-    const y = p.startsWith('top') ? m + h/2 : p.startsWith('bottom') ? H - m - h/2 : H/2;
+    const p = o.position, cu = p === 'custom';
+    const x = cu ? W * o.mx / 100 : p.endsWith('left') ? m + w/2 : p.endsWith('right') ? W - m - w/2 : W/2;
+    const y = cu ? H * o.my / 100 : p.startsWith('top') ? m + h/2 : p.startsWith('bottom') ? H - m - h/2 : H/2;
     put(x, y);
   }
   ctx.globalAlpha = 1;
@@ -177,7 +193,7 @@ function draw(){
   frame = requestAnimationFrame(() => {
     const show = preview && selected;
     $('canvas').hidden = !show; $('hint').hidden = !!show;
-    if (show) render($('canvas'), preview, {...s, mime: mimeFor(selected.file, s)}, mk(), 1400);
+    if (show) render($('canvas'), preview, {...eff(s, selected), mime: mimeFor(selected.file, s)}, mk(), 1400);
     $('meta').textContent = show ? `${selected.file.name} (${preview.naturalWidth} × ${preview.naturalHeight})` : '';
   });
 }
@@ -201,7 +217,7 @@ function queueUI(){
     const img = new Image(); img.src = item.url; img.alt = item.file.name; img.loading = 'lazy'; img.tabIndex = 0;
     img.onclick = () => select(item);
     img.onkeydown = e => { if (e.key === 'Enter') select(item); };
-    const n = document.createElement('div'); n.textContent = item.file.name;
+    const n = document.createElement('div'); n.textContent = (item.ov ? '✋ ' : '') + item.file.name;
     const get = document.createElement('button'); get.textContent = 'Download'; get.disabled = !mk() || busy; get.onclick = () => single(item);
     const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Remove';
     del.onclick = () => {
@@ -251,7 +267,7 @@ function mimeFor(file, o){
 
 async function makeBlob(item, o, mark){
   const mime = mimeFor(item.file, o), c = document.createElement('canvas');
-  render(c, await load(item.url), {...o, mime}, mark);
+  render(c, await load(item.url), {...eff(o, item), mime}, mark);
   const blob = await new Promise(ok => c.toBlob(ok, mime, o.quality / 100));
   c.width = c.height = 0;
   if (!blob) throw new Error('Image bahut badi hai');
@@ -305,6 +321,8 @@ function sync(){
   $('tiled').checked = s.tiled; $('gradient').checked = s.gradient; $('gradBox').hidden = !s.gradient;
   $('flipH').classList.toggle('on', s.flipH); $('flipV').classList.toggle('on', s.flipV);
   [...$('grid').children].forEach(b => { b.classList.toggle('on', b.dataset.pos === s.position); b.disabled = s.tiled; });
+  ['scale','opacity','rotation'].forEach(k => { const K = k[0].toUpperCase() + k.slice(1); $('pv'+K).value = s[k]; $('pv'+K+'Out').textContent = s[k] + (k === 'rotation' ? '°' : '%'); });
+  $('pvFlipH').classList.toggle('on', s.flipH); $('pvFlipV').classList.toggle('on', s.flipV);
   $('useText').checked = s.useText; $('bold').checked = s.bold;
   $('hex').textContent = s[$('target').value].toUpperCase();
   refreshText();
@@ -419,6 +437,67 @@ $('clear').onclick = () => {
   items.forEach(i => URL.revokeObjectURL(i.url)); items = [];
   s.text = ''; s.useText = false; removeWatermark(); select(null); sync();
 };
+
+/* Hath se adjust: drag, scroll, arrow keys */
+const cv = $('canvas'), clamp = v => Math.max(0, Math.min(100, v));
+let drag = null;
+cv.style.cursor = 'grab'; cv.style.touchAction = 'none'; cv.tabIndex = 0;
+function center(){
+  const e0 = eff(s, selected);
+  if (e0.position === 'custom') return [e0.mx, e0.my];
+  const W = preview.naturalWidth, H = preview.naturalHeight, k = mk();
+  const w = W * s.scale / 100, h = w * (k.naturalHeight || k.height) / (k.naturalWidth || k.width);
+  const m = Math.min(W, H) * s.margin / 100, p = s.position;
+  const x = p.endsWith('left') ? m + w/2 : p.endsWith('right') ? W - m - w/2 : W/2;
+  const y = p.startsWith('top') ? m + h/2 : p.startsWith('bottom') ? H - m - h/2 : H/2;
+  return [x / W * 100, y / H * 100];
+}
+const solo = () => $('single').checked;
+function setPos(x, y){
+  if (solo() && selected) selected.ov = {mx:x, my:y};
+  else { s.mx = x; s.my = y; s.position = 'custom'; [...$('grid').children].forEach(b => b.classList.remove('on')); }
+  draw();
+}
+cv.onpointerdown = e => {
+  if (!mk() || !preview) return;
+  if (s.tiled) return toast('Hath se adjust ke liye Tiled mode band karein.');
+  const [cx, cy] = center(), b = cv.getBoundingClientRect();
+  drag = {dx: cx - (e.clientX - b.left) / b.width * 100, dy: cy - (e.clientY - b.top) / b.height * 100};
+  cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+};
+cv.onpointermove = e => {
+  if (!drag) return;
+  const b = cv.getBoundingClientRect();
+  setPos(clamp((e.clientX - b.left) / b.width * 100 + drag.dx), clamp((e.clientY - b.top) / b.height * 100 + drag.dy));
+};
+cv.onpointerup = cv.onpointercancel = () => { if (drag) queueUI(); drag = null; cv.style.cursor = 'grab'; };
+cv.onwheel = e => {
+  if (!mk() || s.tiled) return;
+  e.preventDefault();
+  const up = (e.deltaY || e.deltaX) < 0;
+  if (e.shiftKey) s.rotation = Math.max(-180, Math.min(180, s.rotation + (up ? 5 : -5)));
+  else s.scale = Math.max(5, Math.min(100, s.scale + (up ? 2 : -2)));
+  sync();
+};
+cv.onkeydown = e => {
+  const a = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[e.key];
+  if (!a || !mk() || !preview || s.tiled) return;
+  e.preventDefault();
+  const [cx, cy] = center(), st = e.shiftKey ? 2 : 0.5;
+  setPos(clamp(cx + a[0] * st), clamp(cy + a[1] * st)); queueUI();
+};
+cv.ondblclick = () => {
+  if (solo() && selected){ selected.ov = null; queueUI(); draw(); }
+  else { s.position = DEF.position; sync(); }
+};
+$('clearOv').onclick = () => { items.forEach(i => i.ov = null); queueUI(); draw(); toast('Sabhi alag positions hata di gayin.'); };
+
+/* Preview ke paas PNG controls */
+['scale','opacity','rotation'].forEach(k => $('pv'+k[0].toUpperCase()+k.slice(1)).addEventListener('input', e => { s[k] = +e.target.value; sync(); }));
+['flipH','flipV'].forEach(k => $('pv'+k[0].toUpperCase()+k.slice(1)).onclick = () => { s[k] = !s[k]; sync(); });
+$('pvCenter').onclick = () => { if (solo() && selected){ selected.ov = {mx:50,my:50}; queueUI(); draw(); } else { s.position = 'center'; sync(); } };
+$('pvReset').onclick = () => { if (solo() && selected){ selected.ov = null; queueUI(); draw(); } else { s.position = DEF.position; sync(); } };
+
 const setTheme = t => document.documentElement.dataset.theme = t;
 setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
@@ -427,4 +506,4 @@ sync(); queueUI();
 })();
 </script>
 </body>
-</html>
+    </html>
