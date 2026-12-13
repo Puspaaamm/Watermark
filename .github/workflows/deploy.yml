@@ -19,17 +19,36 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.first_deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
       - name: Prepare site
         run: |
-          mkdir _site
-          if [ -f index.html ]; then cp index.html _site/; else cp bulk-watermark-studio.html _site/index.html; fi
+          set -euo pipefail
+          mkdir -p _site
+          if [ -f index.html ]; then
+            cp -f index.html _site/index.html
+          elif [ -f bulk-watermark-studio.html ]; then
+            cp -f bulk-watermark-studio.html _site/index.html
+          else
+            echo "No index.html or bulk-watermark-studio.html found" >&2
+            exit 1
+          fi
+          test -s _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
       - name: Deploy
+        id: first_deployment
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/deploy-pages@v4
+      - name: Retry deployment
+        if: steps.first_deployment.outcome == 'failure'
+        timeout-minutes: 10
+        run: sleep 20
+      - name: Deploy retry
         id: deployment
+        if: steps.first_deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
